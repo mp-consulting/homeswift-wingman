@@ -6,6 +6,12 @@ options:
   deploymentTarget:
     iOS: "27.0"
     macOS: "27.0.1"
+packages:
+  # One shared menu bar icon with the other MP Consulting menu bar apps. The MenuBar bundle links only
+  # MPMenuBarCore (AppKit), so no macOS SwiftUI runtime loads into the Catalyst process.
+  menubar-kit:
+    url: https://github.com/mp-consulting/menubar-kit.git
+    from: "0.3.2"
 configs:
   Debug: debug
   Release: release
@@ -88,6 +94,9 @@ targets:
     type: bundle
     platform: macOS
     sources: [MenuBar]
+    dependencies:
+      - package: menubar-kit
+        product: MPMenuBarCore
     info:
       path: MenuBar/Info.plist
       properties:

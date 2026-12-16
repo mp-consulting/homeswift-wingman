@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Share one menu bar icon with the other MP Consulting menu bar apps while two or more are running ([menubar-kit](https://github.com/mp-consulting/menubar-kit)). Choosing Homeswift Wingman there opens the usual panel; an error in its status line shows under its name. Settings › "Share one icon with other MP Consulting apps" keeps Wingman's own icon.
+
 ## [0.4.1] - 2026-11-11
 
 - Read missing accessory serial numbers automatically and notify paired bridges when they arrive, so Home Link does not mistake accessories already in Apple Home for absent ones. Retry failed reads on inventory requests and reachability changes, without repeatedly reading identities already known.

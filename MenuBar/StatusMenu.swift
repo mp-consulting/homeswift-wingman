@@ -1,5 +1,10 @@
 import AppKit
 import Darwin
+// The shared MP Consulting menu bar icon. Scripts/test.sh compiles these sources without the package, so the
+// grouping code builds only where the package is linked (the Xcode project).
+#if canImport(MPMenuBarCore)
+import MPMenuBarCore
+#endif
 
 /// Catalyst owns HomeKit; this AppKit bundle owns the anchored menu-bar panel.
 /// AppKit controls avoid loading a second (macOS) SwiftUI runtime into the Catalyst process.
@@ -16,8 +21,15 @@ public final class WingmanStatusMenu: NSObject {
     private var localClick: Any?
     @objc public var actionHandler: ((String) -> Void)?
     @objc public var model: [String: Any] = [:] {
-        didSet { refreshPanel() }
+        didSet { refreshPanel(); updateGroup() }
     }
+    #if canImport(MPMenuBarCore)
+    /// While another MP Consulting app runs, Wingman's own item is hidden and the panel opens under the shared icon.
+    private lazy var group = MenuBarGroup(member: MenuBarMember(
+        id: Bundle.main.bundleIdentifier ?? "com.mpconsulting.HomeswiftWingman",
+        name: "Homeswift Wingman", symbol: "house", order: 50
+    )) { [weak self] anchor in self?.showPanel(below: anchor) }
+    #endif
 
     override public init() {
         super.init()
@@ -38,14 +50,19 @@ public final class WingmanStatusMenu: NSObject {
             case let value where value.hasPrefix("setting:automaticUpdateChecks:"):
                 UserDefaults.standard.set(value.hasSuffix(":1"), forKey: "automaticUpdateChecks")
                 self.refreshPanel()
+            case let value where self.handleGroupSetting(value): break
             default: self.actionHandler?(action)
             }
         }
         updater.start()
         #else
-        panel.perform = { [weak self] action in self?.actionHandler?(action) }
+        panel.perform = { [weak self] action in
+            guard let self, !self.handleGroupSetting(action) else { return }
+            self.actionHandler?(action)
+        }
         #endif
         refreshPanel()
+        startGroup()
         // Catalyst opens an empty host window at launch and whenever the app is activated with
         // none visible, e.g. after the HomeKit permission prompt. It must stay on screen: HomeKit
         // refuses accessory writes (HMErrorDomain 80) from an app with no window on screen. So it is
@@ -85,11 +102,65 @@ public final class WingmanStatusMenu: NSObject {
         #else
         value["appStoreDistribution"] = true
         #endif
+        #if canImport(MPMenuBarCore)
+        value["shareMenuBarIcon"] = group.isEnabled
+        #endif
         panel.model = value
     }
 
+    // MARK: Shared menu bar icon
+
+    private func startGroup() {
+        #if canImport(MPMenuBarCore)
+        group.start()
+        syncOwnIcon()
+        updateGroup()
+        #endif
+    }
+
+    #if canImport(MPMenuBarCore)
+    private func syncOwnIcon() {
+        withObservationTracking {
+            item.isVisible = !group.hidesOwnIcon
+        } onChange: {
+            Task { @MainActor [weak self] in self?.syncOwnIcon() }
+        }
+    }
+    #endif
+
+    /// Only an error headline is a problem for the shared list; "Ready to pair" and the like are not.
+    private func updateGroup() {
+        #if canImport(MPMenuBarCore)
+        let problem = model["level"] as? String == "error" ? model["headline"] as? String : nil
+        group.update(badge: 0, problem: problem)
+        #endif
+    }
+
+    /// The "Share one icon" switch is the bundle's own setting (the kit stores it), not the app's.
+    private func handleGroupSetting(_ action: String) -> Bool {
+        #if canImport(MPMenuBarCore)
+        guard action.hasPrefix("setting:shareMenuBarIcon:") else { return false }
+        group.isEnabled = action.hasSuffix(":1")
+        refreshPanel()
+        return true
+        #else
+        return false
+        #endif
+    }
+
     @objc public func showPanel() {
-        guard let button = item.button, let anchorWindow = button.window else { return }
+        showPanel(below: nil)
+    }
+
+    /// `anchor`: the shared icon's frame, when the panel opens from there; nil for Wingman's own item.
+    private func showPanel(below groupAnchor: NSRect?) {
+        let anchor: NSRect
+        if let groupAnchor {
+            anchor = groupAnchor
+        } else {
+            guard let button = item.button, let anchorWindow = button.window else { return }
+            anchor = anchorWindow.convertToScreen(button.convert(button.bounds, to: nil))
+        }
         if window == nil {
             let window = MenuPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 520),
                                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -107,8 +178,7 @@ public final class WingmanStatusMenu: NSObject {
         }
         guard let window else { return }
         panel.render()
-        let anchor = anchorWindow.convertToScreen(button.convert(button.bounds, to: nil))
-        let screen = anchorWindow.screen?.visibleFrame ?? anchor
+        let screen = (NSScreen.screens.first { $0.frame.intersects(anchor) } ?? NSScreen.main)?.visibleFrame ?? anchor
         // Align the leading edge with the menu-bar item; clamp at the screen edge.
         let x = min(max(anchor.minX, screen.minX + 6), screen.maxX - window.frame.width - 6)
         // Leave breathing room below the menu bar, like a native MenuBarExtra window.
@@ -342,7 +412,7 @@ final class WingmanPopoverController: NSViewController, NSTextFieldDelegate {
         let keys: [String]
         switch selectedTab {
         case 1: keys = ["pairingCode", "pairingUntil", "serving", "bridges", "fingerprint", "pairingError", "demo", "demoLog", "demoBusy", "demoPaired"]
-        case 2: keys = ["advertise", "advertisementMissing", "allowChanges", "allowSecurity", "allowStructure", "launchAtLogin", "demo", "port", "listening", "settingsError", "automaticUpdateChecks", "updateEnabled", "updateBlocker", "updateStatus", "updateBusy", "updateAvailable", "updateProgress"]
+        case 2: keys = ["advertise", "advertisementMissing", "allowChanges", "allowSecurity", "allowStructure", "launchAtLogin", "shareMenuBarIcon", "demo", "port", "listening", "settingsError", "automaticUpdateChecks", "updateEnabled", "updateBlocker", "updateStatus", "updateBusy", "updateAvailable", "updateProgress"]
         default: keys = ["homes", "lastRead", "demo", "offerDemo"]
         }
         let content = model.filter { keys.contains($0.key) }
@@ -673,7 +743,9 @@ final class WingmanPopoverController: NSViewController, NSTextFieldDelegate {
         section("Connection & access")
         for (key, title) in [("advertise", "Advertise over Bonjour"), ("allowChanges", "Let bridges change accessories"),
                              ("allowSecurity", "Let bridges operate locks and doors"),
-                             ("allowStructure", "Let bridges edit rooms, scenes and automations"), ("launchAtLogin", "Open at login")] {
+                             ("allowStructure", "Let bridges edit rooms, scenes and automations"), ("launchAtLogin", "Open at login"),
+                             ("shareMenuBarIcon", "Share one icon with other MP Consulting apps")]
+            where key != "shareMenuBarIcon" || model[key] != nil {
             let control = NSSwitch()
             control.controlSize = .small
             control.setAccessibilityLabel(title)
