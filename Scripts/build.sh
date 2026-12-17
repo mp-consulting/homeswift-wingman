@@ -6,7 +6,7 @@
 # Signing is Xcode's automatic signing with an Apple Development certificate: HomeKit is an ADP-only capability
 # (developer.apple.com, "Supported capabilities (macOS)"), so a Developer ID build cannot carry it and a
 # notarized Developer ID app has no HomeKit. PROVISION=1 lets Xcode register the App ID, this Mac and the
-# development profile on the team's account (-allowProvisioningUpdates).
+# development profile on the team's account (-allowProvisioningUpdates), and builds for this Mac to do so.
 # Build output lives outside the repo: files in Documents carry Finder metadata, which codesign refuses.
 set -eu
 cd "$(dirname "$0")/.."
@@ -26,8 +26,10 @@ esac
 PROVISIONING=""
 [ "${PROVISION:-}" = 1 ] && PROVISIONING="-allowProvisioningUpdates -allowProvisioningDeviceRegistration"
 
-# Any Mac rather than this one: a runner older than the deployment target can still compile the app.
+# Any Mac rather than this one: a runner older than the deployment target can still compile the app. Provisioning
+# targets this Mac, because Xcode registers a device only for a specific destination, never for a generic one.
 DESTINATION='generic/platform=macOS,variant=Mac Catalyst'
+[ "${PROVISION:-}" = 1 ] && DESTINATION='platform=macOS,variant=Mac Catalyst'
 xcodebuild -project HomeswiftWingman.xcodeproj -scheme HomeswiftWingman -configuration "${CONFIGURATION:-Debug}" \
     -destination "$DESTINATION" -derivedDataPath "$CACHE/build" $PROVISIONING \
     $SIGNING -quiet build
