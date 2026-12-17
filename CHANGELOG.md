@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
 - Share one menu bar icon with the other MP Consulting menu bar apps while two or more are running ([menubar-kit](https://github.com/mp-consulting/menubar-kit)). Choosing Homeswift Wingman there opens the usual panel; an error in its status line shows under its name. Settings › "Share one icon with other MP Consulting apps" keeps Wingman's own icon.
 - `PROVISION=1` builds register the Mac they run on with the team, so the development profile includes it. They built for a generic Mac before, for which Xcode registers no device.
 
