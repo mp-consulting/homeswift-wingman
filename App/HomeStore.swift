@@ -34,8 +34,8 @@ final class HomeStore: NSObject, WingmanStore {
     /// The oldest event kept (500 at most): a client asking `since` an earlier one missed some.
     var firstSeq: Int { events.first?.seq ?? lastSeq + 1 }
     private var manager: HMHomeManager?
-    /// HomeKit reported the homes while this app had access: a report without access is empty, whatever Apple Home has.
-    private(set) var homesLoaded = false
+    private var readiness = HomesReadiness()
+    var homesLoaded: Bool { readiness.isLoaded }
     private(set) var events: [Event] = []
     private(set) var eventCount = 0
     /// For a soak test: when the app started, and how many events arrived in each hour since.
@@ -469,21 +469,27 @@ final class HomeStore: NSObject, WingmanStore {
 
 extension HomeStore: @preconcurrency HMHomeManagerDelegate {
     func homeManagerDidUpdateHomes(_ manager: HMHomeManager) {
-        homesLoaded = authorization == "authorized"
+        // A manager replaced meanwhile has nothing to say.
+        guard manager === self.manager else { return }
+        homesChanged(confirm: readiness.reported(authorized: authorization == "authorized", isEmpty: homes.isEmpty))
+    }
+
+    func homeManager(_ manager: HMHomeManager, didUpdate status: HMHomeManagerAuthorizationStatus) {
+        guard manager === self.manager else { return }
+        homesChanged(confirm: readiness.accessChanged(authorized: authorization == "authorized", isEmpty: homes.isEmpty))
+    }
+
+    /// `confirm`: a new manager reports the homes again.
+    private func homesChanged(confirm: Bool) {
+        if confirm { start() }
         watchAll()
         // Bridges that asked before were refused, or read other homes.
         structureChanged("homes", nil)
     }
 
-    func homeManager(_ manager: HMHomeManager, didUpdate status: HMHomeManagerAuthorizationStatus) {
-        // Just granted, the homes are still to come, unless HomeKit already has them: then no other report may follow.
-        homesLoaded = authorization == "authorized" && (homesLoaded || !homes.isEmpty)
-        structureChanged("homes", nil)
-    }
-
     func homeManager(_ manager: HMHomeManager, didAdd home: HMHome) {
-        watchAll()
-        structureChanged("homes", home)
+        guard manager === self.manager else { return }
+        homesChanged(confirm: readiness.reported(authorized: authorization == "authorized", isEmpty: homes.isEmpty))
     }
 
     func homeManager(_ manager: HMHomeManager, didRemove home: HMHome) {

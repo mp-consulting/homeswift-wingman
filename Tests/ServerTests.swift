@@ -86,6 +86,7 @@ func expect(_ condition: Bool, _ message: String) throws {
         try structureRequests()
         try pairing()
         try await network()
+        try homesReadiness()
         try await homesNotReady()
         try await homeLinkRoutes()
         try activityFile()
@@ -644,6 +645,28 @@ func expect(_ condition: Bool, _ message: String) throws {
 
     /// The Home Link's reads and edits through the server, on the demo home: the same settings gate them as the other
     /// edits, and a bridge sees each one as a homes event. Loopback without TLS, as `network`: TLS needs the keychain.
+    /// When HomeKit's homes count as loaded, whatever order its reports and the access change come in.
+    static func homesReadiness() throws {
+        var homes = HomesReadiness()
+        try expect(!homes.reported(authorized: true, isEmpty: false) && homes.isLoaded, "homes with access are loaded")
+        try expect(!homes.accessChanged(authorized: false, isEmpty: true) && !homes.isLoaded, "access taken away unloads them")
+        try expect(!homes.reported(authorized: false, isEmpty: true) && !homes.isLoaded, "an empty report without access is not one")
+        try expect(!homes.accessChanged(authorized: true, isEmpty: false) && homes.isLoaded, "granted, with the homes already there")
+
+        homes = HomesReadiness()
+        _ = homes.reported(authorized: false, isEmpty: true)
+        try expect(homes.accessChanged(authorized: true, isEmpty: true) && !homes.isLoaded, "granted, still empty: asked again")
+        try expect(!homes.accessChanged(authorized: true, isEmpty: true) && !homes.isLoaded, "once only")
+        try expect(!homes.reported(authorized: true, isEmpty: true) && homes.isLoaded, "a confirmed empty Apple Home is loaded")
+        try expect(!homes.reported(authorized: true, isEmpty: false) && homes.isLoaded, "a home added later")
+
+        homes = HomesReadiness()
+        try expect(homes.reported(authorized: true, isEmpty: true) && !homes.isLoaded, "a late empty report after a grant is not trusted")
+        try expect(!homes.reported(authorized: true, isEmpty: false) && homes.isLoaded, "the real homes are")
+        try expect(homes.reported(authorized: true, isEmpty: true) && !homes.isLoaded, "nor is one just before access is lost")
+        print("PASS: an empty list of homes counts only with access and once confirmed")
+    }
+
     /// Before HomeKit has loaded the homes, an empty list would have a bridge drop every accessory it mirrors.
     @MainActor static func homesNotReady() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
