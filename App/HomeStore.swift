@@ -66,6 +66,11 @@ final class HomeStore: NSObject, WingmanStore {
         return "not determined"
     }
 
+    var notReady: String? {
+        guard authorization == "authorized" else { return "Wingman has no access to Home data (\(authorization)): allow it in System Settings › Privacy & Security › HomeKit" }
+        return homesLoaded ? nil : "Apple Home is still loading: try again in a moment"
+    }
+
     var accessoryCount: Int { homes.reduce(0) { $0 + $1.accessories.count } }
 
     var summary: String {
@@ -465,11 +470,12 @@ extension HomeStore: @preconcurrency HMHomeManagerDelegate {
     func homeManagerDidUpdateHomes(_ manager: HMHomeManager) {
         homesLoaded = true
         watchAll()
-        onChange?()
+        // Bridges that asked before were refused, or read other homes.
+        structureChanged("homes", nil)
     }
 
     func homeManager(_ manager: HMHomeManager, didUpdate status: HMHomeManagerAuthorizationStatus) {
-        onChange?()
+        structureChanged("homes", nil)
     }
 
     func homeManager(_ manager: HMHomeManager, didAdd home: HMHome) {

@@ -7,6 +7,9 @@ protocol WingmanStore: AnyObject {
     var homeIdentifiers: [String] { get }
     var lastSeq: Int { get }
     var firstSeq: Int { get }
+    /// Why the homes cannot be read yet (HomeKit still loading them, no access to Home data); nil once they can, even
+    /// when there are none.
+    var notReady: String? { get }
     func statusJSON() -> [String: Any]
     func homesJSON() -> [[String: Any]]
     func eventsJSON(since: Int?) -> [[String: Any]]
@@ -39,7 +42,8 @@ extension WingmanStore {
 ///   oldest kept: a `since` before `first - 1` missed events),
 ///   `POST /read` (reads every value), `POST /write` (`{"accessory": id or name, "characteristic": its id, HAP UUID or
 ///   description, "value": …}`; lock, garage door and alarm targets only while **Let bridges operate locks and
-///   doors** is on).
+///   doors** is on). All but `/status` and `/events` answer 503 until HomeKit has loaded the homes, or without
+///   access to Home data; a "homes" event follows once they can be read.
 /// - Apple Home's structure (`/info`'s `"features": ["structure"]`): `GET /scenes`, `GET /automations`, `POST
 ///   /scenes/run` (needs **Let bridges change accessories**) and the edits in `StructureEdit.paths` (need that and
 ///   **Let bridges edit rooms, scenes and automations**; `"structure"` in `/info` says whether both are on).
@@ -379,6 +383,11 @@ final class LocalServer {
             return
         }
         clients[ObjectIdentifier(connection)]?.bridgeID = bridge.id
+        // An empty list would have the bridge drop every accessory it mirrors; an error has it keep them and try again.
+        if let reason = store.notReady, Self.needsHomes(path) {
+            send(["error": reason], status: "503 Service Unavailable", on: connection)
+            return
+        }
         switch (method, path) {
         case ("GET", "/status"):
             var status = store.statusJSON()
@@ -474,6 +483,11 @@ final class LocalServer {
             }
         default: send(["error": "not found"], status: "404 Not Found", on: connection)
         }
+    }
+
+    /// The paths answered from the homes: all but `/status` and `/events`, which tell a bridge when to ask again.
+    private static func needsHomes(_ path: String) -> Bool {
+        ["/homes", "/scenes", "/automations", "/read", "/write"].contains(path) || StructureEdit.paths.contains(String(path.dropFirst()))
     }
 
     /// A value changed: every waiting `GET /events` gets the events after its `since`.

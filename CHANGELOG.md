@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Answer paired bridges with an error (503), not an empty home, until HomeKit has loaded the homes or while Wingman has no access to Home data, and send a `homes` event once they can be read. A Homeswift bridge that asked just after Wingman started could remove every accessory it mirrors, until its next refresh.
+
 ## [0.5.0] - 2026-12-17
 
 - Share one menu bar icon with the other MP Consulting menu bar apps while two or more are running ([menubar-kit](https://github.com/mp-consulting/menubar-kit)). Choosing Homeswift Wingman there opens the usual panel; an error in its status line shows under its name. Settings › "Share one icon with other MP Consulting apps" keeps Wingman's own icon.

@@ -103,6 +103,7 @@ final class DemoStore: WingmanStore {
     var homeIdentifiers: [String] { [Self.homeID] }
     var firstSeq: Int { (events.first?["seq"] as? Int) ?? lastSeq + 1 }
     var eventCount: Int { lastSeq }
+    var notReady: String? { nil }
 
     init(now: @escaping () -> Date = Date.init) {
         self.now = now
@@ -714,6 +715,7 @@ final class DemoSwitchStore: WingmanStore {
     var homeIdentifiers: [String] { current.homeIdentifiers }
     var lastSeq: Int { current.lastSeq }
     var firstSeq: Int { current.firstSeq }
+    var notReady: String? { current.notReady }
     func statusJSON() -> [String: Any] { current.statusJSON() }
     func homesJSON() -> [[String: Any]] { current.homesJSON() }
     func eventsJSON(since: Int?) -> [[String: Any]] { current.eventsJSON(since: since) }
