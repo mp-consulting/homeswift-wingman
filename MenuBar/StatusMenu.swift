@@ -50,16 +50,12 @@ public final class WingmanStatusMenu: NSObject {
             case let value where value.hasPrefix("setting:automaticUpdateChecks:"):
                 UserDefaults.standard.set(value.hasSuffix(":1"), forKey: "automaticUpdateChecks")
                 self.refreshPanel()
-            case let value where self.handleGroupSetting(value): break
             default: self.actionHandler?(action)
             }
         }
         updater.start()
         #else
-        panel.perform = { [weak self] action in
-            guard let self, !self.handleGroupSetting(action) else { return }
-            self.actionHandler?(action)
-        }
+        panel.perform = { [weak self] action in self?.actionHandler?(action) }
         #endif
         refreshPanel()
         startGroup()
@@ -102,9 +98,6 @@ public final class WingmanStatusMenu: NSObject {
         #else
         value["appStoreDistribution"] = true
         #endif
-        #if canImport(MPMenuBarCore)
-        value["shareMenuBarIcon"] = group.isEnabled
-        #endif
         panel.model = value
     }
 
@@ -133,18 +126,6 @@ public final class WingmanStatusMenu: NSObject {
         #if canImport(MPMenuBarCore)
         let problem = model["level"] as? String == "error" ? model["headline"] as? String : nil
         group.update(badge: 0, problem: problem)
-        #endif
-    }
-
-    /// The "Share one icon" switch is the bundle's own setting (the kit stores it), not the app's.
-    private func handleGroupSetting(_ action: String) -> Bool {
-        #if canImport(MPMenuBarCore)
-        guard action.hasPrefix("setting:shareMenuBarIcon:") else { return false }
-        group.isEnabled = action.hasSuffix(":1")
-        refreshPanel()
-        return true
-        #else
-        return false
         #endif
     }
 
@@ -412,7 +393,7 @@ final class WingmanPopoverController: NSViewController, NSTextFieldDelegate {
         let keys: [String]
         switch selectedTab {
         case 1: keys = ["pairingCode", "pairingUntil", "serving", "bridges", "fingerprint", "pairingError", "demo", "demoLog", "demoBusy", "demoPaired"]
-        case 2: keys = ["advertise", "advertisementMissing", "allowChanges", "allowSecurity", "allowStructure", "launchAtLogin", "shareMenuBarIcon", "demo", "port", "listening", "settingsError", "automaticUpdateChecks", "updateEnabled", "updateBlocker", "updateStatus", "updateBusy", "updateAvailable", "updateProgress"]
+        case 2: keys = ["advertise", "advertisementMissing", "allowChanges", "allowSecurity", "allowStructure", "launchAtLogin", "demo", "port", "listening", "settingsError", "automaticUpdateChecks", "updateEnabled", "updateBlocker", "updateStatus", "updateBusy", "updateAvailable", "updateProgress"]
         default: keys = ["homes", "lastRead", "demo", "offerDemo"]
         }
         let content = model.filter { keys.contains($0.key) }
@@ -743,9 +724,7 @@ final class WingmanPopoverController: NSViewController, NSTextFieldDelegate {
         section("Connection & access")
         for (key, title) in [("advertise", "Advertise over Bonjour"), ("allowChanges", "Let bridges change accessories"),
                              ("allowSecurity", "Let bridges operate locks and doors"),
-                             ("allowStructure", "Let bridges edit rooms, scenes and automations"), ("launchAtLogin", "Open at login"),
-                             ("shareMenuBarIcon", "Share one icon with other MP Consulting apps")]
-            where key != "shareMenuBarIcon" || model[key] != nil {
+                             ("allowStructure", "Let bridges edit rooms, scenes and automations"), ("launchAtLogin", "Open at login")] {
             let control = NSSwitch()
             control.controlSize = .small
             control.setAccessibilityLabel(title)
