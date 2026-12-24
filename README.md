@@ -140,6 +140,10 @@ service and characteristic an `id` (HomeKit's `uniqueIdentifier`), HomeKit's ran
 kept (500 at most: a `since` before `first - 1` missed some, and the plugin reads `/homes` again); `POST /write` takes
 the characteristic's `id`.
 
+Until HomeKit has loaded the homes, or without access to Home data, every route but `/info`, `/pair`, `/status` and
+`/events` answers `503` with the reason in `error`; a `homes` event follows once they can be read. An empty `homes`
+list means Apple Home has none.
+
 ## Rooms, scenes and automations
 
 `GET /info` lists `"features": ["structure"]` and `"structure": true|false` (whether **Let bridges edit rooms, scenes
