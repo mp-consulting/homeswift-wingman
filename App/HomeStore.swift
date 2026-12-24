@@ -34,6 +34,7 @@ final class HomeStore: NSObject, WingmanStore {
     /// The oldest event kept (500 at most): a client asking `since` an earlier one missed some.
     var firstSeq: Int { events.first?.seq ?? lastSeq + 1 }
     private var manager: HMHomeManager?
+    /// HomeKit reported the homes while this app had access: a report without access is empty, whatever Apple Home has.
     private(set) var homesLoaded = false
     private(set) var events: [Event] = []
     private(set) var eventCount = 0
@@ -468,13 +469,15 @@ final class HomeStore: NSObject, WingmanStore {
 
 extension HomeStore: @preconcurrency HMHomeManagerDelegate {
     func homeManagerDidUpdateHomes(_ manager: HMHomeManager) {
-        homesLoaded = true
+        homesLoaded = authorization == "authorized"
         watchAll()
         // Bridges that asked before were refused, or read other homes.
         structureChanged("homes", nil)
     }
 
     func homeManager(_ manager: HMHomeManager, didUpdate status: HMHomeManagerAuthorizationStatus) {
+        // Just granted, the homes are still to come, unless HomeKit already has them: then no other report may follow.
+        homesLoaded = authorization == "authorized" && (homesLoaded || !homes.isEmpty)
         structureChanged("homes", nil)
     }
 
